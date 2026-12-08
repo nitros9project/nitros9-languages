@@ -724,7 +724,10 @@ void stackx(register expnode *node)
 {
 	if ((node->op & NOTIND) == NAME) return;
 	getinx(node);
-	if(node->val.num) gen(LEA,XREG,CONST,node->val.num);
+	if(node->val.num) {
+		gen(LEA,XREG,CONST,node->val.num);
+		setxreg(NULL);	/* X no longer holds the base pointer */
+	}
 	gen(PUSH,XREG);
 	node->op=STACK | INDIRECT;
 }
