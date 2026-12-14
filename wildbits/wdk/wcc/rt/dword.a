@@ -1,0 +1,39 @@
+ psect dword_a,0,0,1,0,0
+
+* devsys (step 34, D90): three of CMOC's runtime helpers that
+* nitros9-c-libs' assembly calls (ltoa, dirseek), written from their
+* contracts in CMOC's stdlib.
+
+* copyDWordFromXToD: the 4 bytes at X to the address in D.
+* Preserves X; D trashed.
+copyDWordFromXToD:
+ pshs u
+ tfr d,u
+ ldd ,x
+ std ,u
+ ldd 2,x
+ std 2,u
+ puls u,pc
+
+* isDWordZero: Z set if the 4 bytes at X are all zero.
+* Preserves X and D.
+isDWordZero:
+ tst ,x
+ bne isdw10
+ tst 1,x
+ bne isdw10
+ tst 2,x
+ bne isdw10
+ tst 3,x
+isdw10 rts
+
+* push4ByteStruct: the 4 bytes at X to 2,s..5,s, the room the caller
+* made with leas -4,s. Preserves X; D trashed.
+push4ByteStruct:
+ ldd ,x
+ std 2,s
+ ldd 2,x
+ std 4,s
+ rts
+
+ endsect

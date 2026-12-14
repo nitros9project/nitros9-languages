@@ -1,0 +1,24 @@
+#!/bin/sh
+# wcc68s - wcc68's command line on the split wcc68 (step 34, D74), for
+# the harnesses: pass 1 writes the intermediate file, pass 2 reads it.
+# Pass 2 runs even if pass 1 stopped: it prints pass 1's messages and
+# ends with pass 1's status. If pass 1 crashed, so does wcc68s (its
+# status), as the one-pass wcc68 would have.
+# Usage as wcc68: wcc68s [-s] [-p] FILE.i -o=OUT
+d=$(dirname "$0")
+ir=$(mktemp "${TMPDIR:-/tmp}/wcc68ir.XXXXXX") || exit 1
+out=
+args=
+for a in "$@"; do
+    case "$a" in
+        -o=*) out="$a" ;;
+        *) args="$args $a" ;;
+    esac
+done
+"$d/wcc68p1" $args -o="$ir"
+s1=$?
+"$d/wcc68p2" $out "$ir"
+s=$?
+rm -f "$ir"
+[ $s1 -ge 128 ] && exit $s1
+exit $s

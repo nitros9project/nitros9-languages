@@ -1,0 +1,8 @@
+* twice(n): 2 * n (an RMA-style source, for make's .a.r rule). wcc's
+* default is CMOC's convention (D116): a C name has a '_' in assembly
+ psect dbl_a,0,0,0,0,0
+_twice: ldd 2,s
+ aslb
+ rola
+ rts
+ endsect

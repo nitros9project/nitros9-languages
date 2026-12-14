@@ -1,0 +1,47 @@
+ psect divmod_a,0,0,1,0,0
+
+* devsys (step 34, D90): CMOC's unsigned 32-bit divDWordDWord and
+* modDWordDWord, which nitros9-c-libs' ltoa calls, on wcc's _ludiv and
+* _lumod.
+*
+* entry: 2,s -> dividend, 4,s -> divisor (the caller pops them),
+*        X -> where the quotient (div) or remainder (mod) goes
+* exit:  X, Y, U preserved; D trashed
+*
+* _ludiv/_lumod take the dividend on the stack (and pop it) and X ->
+* divisor, which _ludiv overwrites with the remainder: both get copies.
+
+divDWordDWord:
+ clra
+ bra dm05
+
+modDWordDWord:
+ lda #1
+
+* 0,s flag  1,s X  3,s U  5,s return  7,s ->dividend  9,s ->divisor
+dm05 pshs a,x,u
+ ldu 9,s the divisor
+ ldd 2,u
+ pshs d
+ ldd ,u
+ pshs d its copy at 0,s; flag now at 4,s, ->dividend at 11,s
+ ldu 11,s the dividend
+ ldd 2,u
+ pshs d
+ ldd ,u
+ pshs d its copy at 0,s; the divisor's at 4,s, flag at 8,s
+ leax 4,s
+ tst 8,s
+ bne dm10
+ lbsr _ludiv quotient in _flacc, X -> it; dividend popped
+ bra dm20
+dm10 lbsr _lumod remainder in _flacc, X -> it
+dm20 leas 4,s the divisor's copy
+ ldu 1,s where the result goes
+ ldd ,x
+ std ,u
+ ldd 2,x
+ std 2,u
+ puls a,x,u,pc
+
+ endsect
