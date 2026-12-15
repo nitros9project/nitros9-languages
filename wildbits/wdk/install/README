@@ -1,0 +1,79 @@
+WDK, the Wild Development Kit: build NitrOS9 Level 2 programs on
+the F256 itself
+
+The tools (in /dd/CMDS; "help NAME" describes each):
+  was     the assembler: lwasm's syntax (NitrOS9's sources) and RMA's
+  wlink   the linker: ROF objects and libraries into a module
+  wcc     the C compiler (runs wcpp, wcc68, wco68, was and wlink)
+  make    rebuilds what changed (rules in /dd/SYS/make.default)
+
+Where things are:
+  /dd/DEFS            os9defs.a, for assembly
+  /dd/DEFS/NITROS9    NitrOS9 main's assembler defs: defsfile, os9.d,
+                      wildbits.d ...
+  /dd/DEFS/n9c        the C headers: nitros9-c-libs'
+  /dd/DEFS/wcc        wcc's own header, stdarg.h
+  /dd/LIB             the C libraries wcc links: nitros9-c-libs' n9c.l,
+                      n9cf.l for floats (wcc -F, FPO9 in /dd/CMDS),
+                      with wcc's runtime,
+                      wcstart.r and wcrt.l (CMOC's convention); and
+                      NitrOS9 main's alib.l, net.l, wildbitsl2.l
+                      (wcc -W compiles in Microware's convention and
+                      links cstart.r and clib.l, which the WDK doesn't
+                      supply: CoCoC's or Microware's, if installed)
+  /dd/DEV/WDK/N9C     nitros9-c-libs' library sources; to rebuild both
+                      libraries on this machine:
+                        chd /dd/DEV/WDK/N9C
+                        shell <mklib
+  /dd/SYS/wcc68.msg   the C compiler's error messages
+  /dd/SYS/n9mod.opt   was options for a NitrOS9 module source
+  /dd/SYS/n9obj.opt   was options for a NitrOS9 object source (section)
+  /dd/DEV/WDK/EX      the examples below
+
+A NitrOS9 module ("mod", "use defsfile"):
+  chd /dd/dev/wdk/ex
+  was hello.asm --args=/dd/sys/n9mod.opt -o=hello
+  attr hello e pe
+  /dd/dev/wdk/ex/hello      (the shell runs a bare name only from /dd/CMDS)
+
+An object program linked with NitrOS9's libraries (grep, from main):
+  was grep.as --args=/dd/sys/n9obj.opt -o=grep.o
+  wlink grep.o -l=/dd/lib/wildbitsl2.l -l=/dd/lib/net.l -l=/dd/lib/alib.l -o=/dd/dev/wdk/ex/grep
+  /dd/dev/wdk/ex/grep -n "was" /dd/dev/wdk/README
+
+A C program:
+  chd /dd/dev/wdk/ex
+  wcc hello.c -f=hi
+  /dd/dev/wdk/ex/hi
+  wcc hello.c -f=/dd/cmds/hi   (installs it: then "hi" runs it)
+  wcc hello.c -w             (only checks for errors)
+
+make (C and assembly, see EX/M/makefile):
+  chd /dd/dev/wdk/ex/m
+  make
+  /dd/dev/wdk/ex/m/mkdemo
+
+Good to know:
+- An options file holds NitrOS9 main's -D settings and pragmas, the
+  defs directory and a defs image. Add your own options after it.
+- The defs image (/dd/SYS/n9mod.img, n9obj.img) is recorded by the
+  first assembly that uses it and makes the next ones about twice as
+  fast. It is used when nothing is defined before "use defsfile" and
+  the options are the same; otherwise was reads the defs as usual.
+  After a defs file changes, the next assembly records it again.
+- was, wlink and wcc -f= write a bare name to the current directory.
+  The shell runs a program by name only from /dd/CMDS, so run one of
+  yours by its path, or install it there (-f=/dd/cmds/NAME, or copy
+  it and "attr NAME e pe").
+- OS-9 will not redirect into a file that exists: delete it first.
+- A command longer than the shell's line (about 200 characters): put
+  the arguments in a file, one or more a line, and give was, wlink or
+  wcc --args=FILE (wcc -s ed.r --args=objs -f=/dd/dev/wdk/ex/ed).
+- NitrOS9's grep (and one built from grep.as) ends with an error
+  number such as ERROR #115 even when it worked: a bug in main's
+  alib (FGETS_NOCR loses the end-of-file code), not in the build.
+- /dd/DEV/WDK/TEST/selftest checks the WDK on this machine: it builds
+  a few programs with the tools and compares each with the one the
+  Linux tools made when the WDK was installed, printing PASS or FAIL
+  for each and a total (about two minutes; results in
+  /dd/DEV/WDK/TEST/R; run it as often as you like).

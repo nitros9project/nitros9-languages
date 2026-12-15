@@ -1,0 +1,13 @@
+# Build outputs of the WDK (the tools' own directories ignore theirs)
+*.o
+native/obj/
+native/bin/
+wcc/rt/obj/
+wcc/rt/lib/
+ncl/obj/
+ncl/objf/
+ncl/objg/
+ncl/lib/
+check/sums.new
+# NitrOS9 disk images: never in git
+*.dsk

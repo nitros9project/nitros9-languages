@@ -1,0 +1,347 @@
+ ifp1
+ use /dd/defs/os9defs.a
+ endc
+
+ psect flt_a,0,0,1,0,0
+
+* devsys (step 34, D94): floating point for wcc's CMOC mode. There, as in
+* CMOC, float and double are both an IEEE single (4 bytes). wcc68 calls
+* these helpers by the names and conventions it has always used for its
+* doubles (clib/klibc/fmath/cfloats.a):
+*   a binary operation: op1 on the stack (the helper pops it), X -> op2;
+*     result in _flacc, X -> _flacc
+*   _dcmpr: op1 on the stack (popped), X -> op2 and kept; result in CC
+*   _dstack: push the value at X; _dmove: copy *X to the pointer on the
+*     stack (popped), X -> the copy
+*   conversions: the result in _flacc (X -> it), or an int in D
+* The arithmetic is Motorola's MC6839 code, the FPO9 module (nfp09's
+* ROM/Float09.bin, public domain since 1988), linked when first needed or
+* loaded from the execution directory. Its register entry: U -> arg1,
+* Y -> arg2, D -> the control block, X -> the result; the operation is
+* the byte after the jsr. Y is the C data pointer, so it is saved.
+
+ vsect
+_fpent: rmb 2 FPO9's register entry, 0 until linked
+_fpcb: rmb 6 its control block: 0 = single, round to nearest
+ endsect
+
+FADD equ 0
+FSUB equ 2
+FMUL equ 4
+FDIV equ 6
+FCMP equ $8A
+FFIXS equ $16
+FFIXD equ $18
+FFLTS equ $24
+FFLTD equ $26
+BINDEC equ $1C
+DECBIN equ $22
+RZ equ 2 round toward zero, for C's conversions to integers
+
+* fplink: _fpent set; every register but CC kept
+fplink pshs d
+ ldd _fpent,y
+ bne fpl9
+ pshs x,y,u
+ leax fpname,pcr
+ clra any type
+ os9 F$Link
+ bcc fpl5
+ leax fpname,pcr
+ clra
+ os9 F$Load from the execution directory
+ bcs fplerr
+fpl5 ldd 13,u its register entry's offset
+ leau d,u
+ ldy 2,s F$Link gave Y the module's own entry
+ stu _fpent,y
+ puls x,y,u
+fpl9 puls d,pc
+
+fplerr pshs b
+ leax fpmsg,pcr
+ ldy #fpmend-fpmsg
+ lda #2
+ os9 I$WritLn
+ puls b
+ os9 F$Exit
+
+fpname fcc "FPO9"
+ fcb 0
+fpmsg fcc "FPO9 (floating point) not found"
+ fcb $0d
+fpmend
+
+* the binary operations: op1 = 8,s once the registers are saved
+_dadd: lbsr fplink
+ pshs x,y,u 0 x, 2 y, 4 u, 6 ret, 8 op1
+ ldd _fpent,y
+ pshs d 0 entry, 2 x ... 10 op1
+ leau 10,s
+ leax _flacc,y
+ leay _fpcb,y
+ tfr y,d
+ ldy 2,s
+ jsr [,s]
+ fcb FADD
+ bra fbinx
+
+_dsub: lbsr fplink
+ pshs x,y,u
+ ldd _fpent,y
+ pshs d
+ leau 10,s
+ leax _flacc,y
+ leay _fpcb,y
+ tfr y,d
+ ldy 2,s
+ jsr [,s]
+ fcb FSUB
+ bra fbinx
+
+_dmul: lbsr fplink
+ pshs x,y,u
+ ldd _fpent,y
+ pshs d
+ leau 10,s
+ leax _flacc,y
+ leay _fpcb,y
+ tfr y,d
+ ldy 2,s
+ jsr [,s]
+ fcb FMUL
+ bra fbinx
+
+_ddiv: lbsr fplink
+ pshs x,y,u
+ ldd _fpent,y
+ pshs d
+ leau 10,s
+ leax _flacc,y
+ leay _fpcb,y
+ tfr y,d
+ ldy 2,s
+ jsr [,s]
+ fcb FDIV
+
+* back to the caller with op1 popped and X -> _flacc
+fbinx leas 2,s
+ puls x,y,u 0 ret, 2 op1
+ puls d
+ leas 4,s
+ leax _flacc,y
+ pshs d
+ rts
+
+* _dcmpr: op1 (left) against *X (right); flags as for op1 - op2. No
+* instruction after the call changes CC (leas, puls, pshs, rts)
+_dcmpr: lbsr fplink
+ pshs x,y,u
+ ldd _fpent,y
+ pshs d
+ leau 10,s
+ leay _fpcb,y
+ tfr y,d
+ ldy 2,s
+ ldx #0 parameter word: both single
+ jsr [,s]
+ fcb FCMP
+ leas 2,s
+ puls x,y,u
+ puls d
+ leas 4,s
+ pshs d
+ rts
+
+* _dstack: push the 4 bytes at X; X kept
+_dstack: leas -4,s
+ pshs d
+ ldd 6,s the return address
+ std 2,s
+ ldd ,x
+ std 4,s
+ ldd 2,x
+ std 6,s
+ puls d,pc
+
+* _dmove: copy *X to the pointer on the stack, which is popped; X -> copy
+_dmove: pshs u
+ ldu 4,s
+ ldd ,x
+ std ,u
+ ldd 2,x
+ std 2,u
+ tfr u,x
+ puls u
+ puls d
+ std ,s
+ rts
+
+* _dneg: -*X in _flacc, X -> it (0 stays 0)
+_dneg: ldd ,x
+ std _flacc,y
+ ldd 2,x
+ std _flacc+2,y
+ leax _flacc,y
+ lda ,x
+ anda #$7f
+ ora 1,x
+ ora 2,x
+ ora 3,x
+ beq dneg9
+ lda ,x
+ eora #$80
+ sta ,x
+dneg9 rts
+
+* _dinc, _ddec: *X plus or minus 1, in place; X kept
+_dinc: lbsr fplink
+ pshs x,y,u 0 x, 2 y, 4 u, 6 ret
+ ldd _fpent,y
+ pshs d
+ ldu 2,s arg1 and result: the variable
+ tfr u,x
+ leay _fpcb,y
+ tfr y,d
+ leay fone,pcr
+ jsr [,s]
+ fcb FADD
+ leas 2,s
+ puls x,y,u,pc
+
+_ddec: lbsr fplink
+ pshs x,y,u
+ ldd _fpent,y
+ pshs d
+ ldu 2,s
+ tfr u,x
+ leay _fpcb,y
+ tfr y,d
+ leay fone,pcr
+ jsr [,s]
+ fcb FSUB
+ leas 2,s
+ puls x,y,u,pc
+
+fone fcb $3f,$80,0,0 1.0
+
+* _itod: the int in D as a float in _flacc, X -> it
+_itod: lbsr fplink
+ pshs d,y,u 0 int, 2 y, 4 u, 6 ret
+ ldd _fpent,y
+ pshs d 0 entry, 2 int
+ leax _flacc,y
+ leay _fpcb,y
+ tfr y,d
+ leay 2,s
+ jsr [,s]
+ fcb FFLTS
+ leas 4,s
+ puls y,u
+ leax _flacc,y
+ rts
+
+* _utod: the unsigned int in D, as a long: 0 and D
+_utod: lbsr fplink
+ pshs d,y,u 0 low, 2 y, 4 u, 6 ret
+ ldd #0
+ pshs d 0 high, 2 low
+ ldd _fpent,y
+ pshs d 0 entry, 2 the long
+ leax _flacc,y
+ leay _fpcb,y
+ tfr y,d
+ leay 2,s
+ jsr [,s]
+ fcb FFLTD
+ leas 6,s
+ puls y,u
+ leax _flacc,y
+ rts
+
+* _ltod: the long at X as a float in _flacc, X -> it
+_ltod: lbsr fplink
+ pshs x,y,u 0 x, 2 y, 4 u, 6 ret
+ ldd _fpent,y
+ pshs d 0 entry, 2 x
+ leax _flacc,y
+ leay _fpcb,y
+ tfr y,d
+ ldy 2,s the long
+ jsr [,s]
+ fcb FFLTD
+ leas 4,s
+ puls y,u
+ leax _flacc,y
+ rts
+
+* _dtol: the float at X as a long in _flacc (toward zero), X -> it
+_dtol: lbsr fplink
+ pshs x,y,u
+ ldd _fpent,y
+ pshs d
+ lda #RZ
+ sta _fpcb,y
+ leax _flacc,y
+ leay _fpcb,y
+ tfr y,d
+ ldy 2,s the float
+ jsr [,s]
+ fcb FFIXD
+ leas 4,s
+ puls y,u
+ clr _fpcb,y
+ leax _flacc,y
+ rts
+
+* _dtoi: the float at X as an int in D (toward zero), X -> _flacc
+_dtoi: lbsr fplink
+ pshs x,y,u
+ ldd _fpent,y
+ pshs d
+ lda #RZ
+ sta _fpcb,y
+ leax _flacc,y
+ leay _fpcb,y
+ tfr y,d
+ ldy 2,s
+ jsr [,s]
+ fcb FFIXS
+ leas 4,s
+ puls y,u
+ clr _fpcb,y
+ leax _flacc,y
+ ldd ,x
+ rts
+
+* fpbcd(float *f, char *bcd, int k): *f as a 26-byte BCD string of k
+* digits (ftoa, cmoc/fltio.c). CMOC's names: C's fpbcd is _fpbcd
+_fpbcd: lbsr fplink
+ pshs y,u 0 y, 2 u, 4 ret, 6 f, 8 bcd, 10 k
+ ldd _fpent,y
+ pshs d 0 entry ... 8 f, 10 bcd, 12 k
+ ldx 10,s
+ leay _fpcb,y
+ tfr y,d
+ ldy 8,s
+ ldu 12,s
+ jsr [,s]
+ fcb BINDEC
+ leas 2,s
+ puls y,u,pc
+
+* fpdec(char *bcd, float *f): the BCD string as *f (atoff)
+_fpdec: lbsr fplink
+ pshs y,u 0 y, 2 u, 4 ret, 6 bcd, 8 f
+ ldd _fpent,y
+ pshs d
+ ldx 10,s
+ leay _fpcb,y
+ tfr y,d
+ ldu 8,s
+ jsr [,s]
+ fcb DECBIN
+ leas 2,s
+ puls y,u,pc
+
+ endsect

@@ -1,0 +1,7 @@
+# nitros9-c-libs, built as it is by harness/ncl.py (step 34 stage 5, D90):
+# its lib/ with our tools, its unittest/ with wcc's CMOC mode (wcc68 -m).
+# Cloned into corpus/nitros9-c-libs at this commit; never edited. Also
+# the source of ncl/lib/n9c.l, which make and make check build (D106,
+# ncl/fetch.sh): after moving the pin, run ncl.py --write-order and make sums.
+# url  commit
+https://github.com/nitros9project/nitros9-c-libs.git  f605d6f129ed8604b466cfc0a720e64454cc97c5

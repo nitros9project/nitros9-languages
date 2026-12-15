@@ -12,6 +12,9 @@ for [NitrOS-9](https://github.com/nitros9project/nitros9).
 - `c3` — C-Cubed, a portable C compiler derived from the Microware one; it
   runs on the build host as a cross compiler and on NitrOS-9 itself
 - `pascal` — archival Pascal materials
+- `wildbits` — for the Wildbits computers only: `basic09-l2`, and `wdk`, the
+  Wild Development Kit (native assembler, linker, C compiler and make for
+  NitrOS-9 Level 2 on the F256; see `wildbits/wdk/README.md`)
 
 The Microware source in `basic09/microware` is the authoritative source for
 the BASIC09 and RunB modules. Generated or separately disassembled versions

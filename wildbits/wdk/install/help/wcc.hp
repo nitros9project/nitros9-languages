@@ -1,0 +1,16 @@
+@WCC
+Syntax: wcc [<opts>] <file>...
+Usage : C compiler: wcpp, wcc68p1, wcc68p2, wco68, was and wlink
+Opts  : -f=<path>  output program (a bare name: the current directory)
+        -r         stop at the .r object    -a  stop at assembly
+        -w         check for errors only    -k  K&R C (not C89)
+        -dSYM[=v]  define SYM               -o  don't optimize
+        -l=<file>  library                  -ls sys.l (-W)
+        -n=<name>  module name              -s  no stack checks
+        -T=<dir>   temporary files (default /dd/tmp)
+        default    CMOC's convention: nitros9-c-libs
+                   (/dd/defs/n9c, /dd/lib/n9c.l)
+        -F         floats (n9cf.l, FPO9)
+        -W         Microware's convention: /dd/defs,
+                   cstart.r and clib.l (not supplied)
+        --args=<file>  more arguments from a file
