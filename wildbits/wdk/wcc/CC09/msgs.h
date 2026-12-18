@@ -100,3 +100,4 @@
 #define M_VOID_RETURN                   "\333" /* void function returns a value */
 #define M_VOID_ARITH                    "\334" /* arithmetic on a void pointer */
 #define M_VOID_SIZE                     "\335" /* size of void */
+#define M_CONST_ASSIGN                  "\336" /* assignment to a const object */

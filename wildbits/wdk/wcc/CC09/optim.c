@@ -8,6 +8,8 @@
 
 #include "cj.h"
 #include "ir.h"
+
+extern int ininit;      /* declare.c (D134) */
 #define swap(type,x,y)  {type t;t = x;x = y;y = t;}
 
 
@@ -851,6 +853,7 @@ dofix:
             break;
         case ASSIGN:
             if (lhs->type == STRUCT || lhs->type == UNION) {
+                noconst(lhs);
                 release(node);      /* a = b: _strass(&a, &b, size) */
                 return strass(lhs,rhs);
             }
@@ -1246,10 +1249,42 @@ register expnode *rhs;
 }
 
 
+/* D134: a write (=, op=, ++, --) whose target is a const object, one of
+ * its elements or members, is refused: the object is found down the
+ * address side of the target (k; a[i] is *(a + i); s.m is *(&s + m) or
+ * s with an offset). A pointer is never a const object (declare.c
+ * conmark), so *p = 0 through "const char *p" is not checked */
+noconst(node)
+register expnode *node;
+{
+    if (ininit) return;
+    for (;;) {
+        switch (node->op) {
+            case STAR:
+            case AMPER:
+                node = node->left;
+                continue;
+            case PLUS:
+            case MINUS:
+                if (!isptr(node->left->type) && !isary(node->left->type))
+                    node = node->right;
+                else node = node->left;
+                continue;
+            case NAME:
+                if (node->val.sp && (qualget(node->val.sp) & QCONST))
+                    terror(node,M_CONST_ASSIGN);
+        }
+        return;
+    }
+}
+
+
 needlval(node,flag)
 register expnode *node;
 {
     int op;
+
+    if (!flag) noconst(node);
 
     switch (op=node->op) {
 #ifdef USE_YREG

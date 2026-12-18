@@ -202,43 +202,69 @@ SYM from, to;
     move(save,FIELDS(to),sizeof save);
 }
 
-/* volatile objects (phase A): register tracking (regscont.c) must read
- * them again each time, never take a value D or X already holds. A short
- * table of handles, not a field: the type word has no bit to spare and
- * the storage class is read in too many places. Pass 1 marks a symbol
- * when its declaration says "volatile", pass 2 when OP_SYMDEF says so.
- * When the table is full, volall makes every symbol count as volatile:
- * no register reuse for the rest of the file, larger code but right */
-#define VOLMAX 32
-static SYM voltab[VOLMAX];
-static int nvol;
+/* volatile and const objects. volatile (phase A): register tracking
+ * (regscont.c) must read them again each time, never take a value D or X
+ * already holds. const (D134): pass 1 refuses an assignment to them
+ * (optim.c noconst). A short table of handles with a bit each, not a
+ * field: the type word has no bit to spare and the storage class is read
+ * in too many places. Pass 1 marks a symbol when its declaration says
+ * so, pass 2 (volatile only) when OP_SYMDEF says so. When the table is
+ * full, volall makes every symbol count as volatile: no register reuse
+ * for the rest of the file, larger code but right; a const that doesn't
+ * fit is only not checked, as before D134 */
+#define QMAX 32
+static SYM qtab[QMAX];
+static char qbits[QMAX];
+static int nq;
 static char volall;
 
-volset(s,on)
+qualget(s)
 SYM s;
 {
     register int i;
 
-    for (i = 0; i < nvol; ++i)
-        if (voltab[i] == s) {
-            if (!on) voltab[i] = voltab[--nvol];
+    for (i = 0; i < nq; ++i)
+        if (qtab[i] == s) return qbits[i];
+    return 0;
+}
+
+/* s's bits become b (0: s leaves the table) */
+qualset(s,b)
+SYM s;
+int b;
+{
+    register int i;
+
+    for (i = 0; i < nq; ++i)
+        if (qtab[i] == s) {
+            if (b) qbits[i] = b;
+            else {
+                qtab[i] = qtab[--nq];
+                qbits[i] = qbits[nq];
+            }
             return;
         }
-    if (on) {
-        if (nvol < VOLMAX) voltab[nvol++] = s;
-        else volall = 1;
+    if (b) {
+        if (nq < QMAX) {
+            qtab[nq] = s;
+            qbits[nq++] = b;
+        } else if (b & QVOL) volall = 1;
     }
+}
+
+volset(s,on)
+SYM s;
+{
+    register int b;
+
+    b = qualget(s) & ~QVOL;
+    qualset(s,on ? b | QVOL : b);
 }
 
 isvol(s)
 SYM s;
 {
-    register int i;
-
-    if (volall) return 1;
-    for (i = 0; i < nvol; ++i)
-        if (voltab[i] == s) return 1;
-    return 0;
+    return volall || (qualget(s) & QVOL);
 }
 
 /* to push down an outer block declaration */
@@ -252,10 +278,8 @@ SYM s;
     else d = bank_alloc(S_NSAVED * sizeof(FIELD));
 
     copydown(s,d);
-    if (isvol(s)) {             /* the mark goes with the fields */
-        volset(s,0);
-        volset(d,1);
-    }
+    qualset(d,qualget(s));      /* the marks go with the fields */
+    qualset(s,0);
     p = FIELDS(s);
     memset(p,0,S_NSAVED * sizeof(FIELD));
     p[S_DOWN] = d;
@@ -268,8 +292,8 @@ SYM s;
     register SYM d;
 
     copydown(d = SG_DOWN(s),s);
-    volset(s,isvol(d));
-    volset(d,0);
+    qualset(s,qualget(d));
+    qualset(d,0);
     SP_NEXT(d,freedown);
     freedown = d;
 }
@@ -296,7 +320,7 @@ SYM s;
         }
         SP_HLINK(s,freesym);
         freesym = s;
-        volset(s,0);
+        qualset(s,0);
     } else pullup(s);
 }
 

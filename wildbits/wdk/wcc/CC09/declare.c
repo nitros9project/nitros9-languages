@@ -25,6 +25,19 @@
 
 static direct int reguse;
 static direct struct initstruct *initlist,*initlast,*initfree;
+int ininit;     /* block() is compiling the initialisers: a const local's
+                 * own = is no assignment to refuse (optim.c noconst, D134) */
+
+/* D134: a declaration whose specifiers say const makes its object const
+ * when the object is a value, an array of them or a struct: "const char
+ * *s" is a pointer that may change (its chars may not, unchecked) */
+static conmark(s,t)
+SYM s;
+register int t;
+{
+    while (isary(t)) t = decref(t);
+    if ((t & XTYPE) == 0) qualset(s,qualget(s) | QCONST);
+}
 
 #ifdef FUNCNAME
 direct int fnline;
@@ -139,6 +152,7 @@ extdef()
         }
 
         if (isvolat || qvol) volset(ptr,1);  /* qvol: "* volatile p" */
+        if (isconst && tsc != TYPEDEF) conmark(ptr,temp);
         if (SG_TYPE(ptr) != UNDECL) {
             if (check_same(ptr,temp,eptr,tdp)) ;
             else if (tsc != EXTERN) {
@@ -223,7 +237,7 @@ argdef()
     register symrec *p;
     SYM ptemp;
     CELL dimptr, tdp;
-    int sclass,type,size,stemp,temp,isvolat;
+    int sclass,type,size,stemp,temp,isvolat,isconst;
     CELL eptr;
 
     switch (sclass = setclass()) {
@@ -233,6 +247,7 @@ argdef()
     }
     if ((type = settype(&size,&dimptr,&eptr)) == UNDECL) type = INT;
     isvolat = qvol;
+    isconst = qconst;
 
     for ( ; ; ) {
         tdp = dimptr;
@@ -256,6 +271,7 @@ argdef()
         stemp = chkreg(sclass,temp);
 
         if (isvolat || qvol) volset(ptr,1);
+        if (isconst) conmark(ptr,temp);
         switch ((p = SYMP(ptr))->storage) {
             case ARG:
                 p->type = temp;
@@ -286,7 +302,7 @@ blkdef()
     SYM ptemp;
     CELL dimptr, tdp;
     expnode *ep;
-    int sclass,type,temp,size,stemp,ssize,asinit,isvolat;
+    int sclass,type,temp,size,stemp,ssize,asinit,isvolat,isconst;
     CELL eptr;
     initnode *i;
     SYM tmp;
@@ -303,6 +319,7 @@ blkdef()
     }
     if ((type = settype(&size,&dimptr,&eptr)) == UNDECL) type = INT;
     isvolat = qvol;
+    isconst = qconst;
 
     for ( ; ; ) {
         tdp = dimptr;
@@ -316,6 +333,7 @@ blkdef()
         }
         if (isftn(temp) || sclass == EXTERN) {
             if (isvolat || qvol) volset(ptr,1);
+            if (isconst) conmark(ptr,temp);
             if ((p = SYMP(ptr))->type == UNDECL){
                 p->type = temp;
                 p->storage = EXTERN;
@@ -336,6 +354,7 @@ blkdef()
             p = SYMP(ptr);
         }
         if (isvolat || qvol) volset(ptr,1);
+        if (isconst && stemp != TYPEDEF) conmark(ptr,temp);
         p->type = temp;
         p->storage = stemp;
         p->x = eptr;
@@ -763,6 +782,7 @@ int stkadj;
     while (issclass() || istype()) blkdef();
     IR_BLOCKSTART(stlev);
 
+    ininit = 1;
     while (initlist) {
         i = initlist;
         p = i->initp;
@@ -791,6 +811,7 @@ int stkadj;
         initfree = initlist;
         initlist = i;
     }
+    ininit = 0;
 
     while (sym != RBRACE && sym != EOF) {
         if (!kflag && (issclass() || istype())) {
