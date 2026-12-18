@@ -884,7 +884,12 @@ register expnode *node;
 {
     if ((node->op & NOTIND) == NAME) return;
     getinx(node);
-    if(node->val.num) gen(LEA,XREG,CONST,node->val.num);
+    if(node->val.num) {
+        gen(LEA,XREG,CONST,node->val.num);
+#ifdef REGCONTS
+        setxreg(NULL);  /* X moved: it no longer holds what it did */
+#endif
+    }
     gen(PUSH,XREG);
     node->op=STACK | INDIRECT;
 }

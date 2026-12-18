@@ -518,6 +518,12 @@ char *s;
     ot(lbsr);
     ol(s);
     sp += 2;
+#ifdef REGCONTS
+    /* D133: the helpers may use X (ccmult returns its product's high
+     * word there, ccdiv the remainder), so X holds nothing known after
+     * one: "p[3] *= p[1]; return p[3];" read p[3] through it */
+    setxreg(NULL);
+#endif
 }
 
 
@@ -543,11 +549,12 @@ register int op,arg;
 register expnode *val;
 {
     char *s;
-    int cflag,temp;
+    int cflag,temp,mod;
 
-    cflag = 0;
+    cflag = mod = 0;
     if (arg == NODE) {
         cflag = (val->type == CHAR || val->type == UCHAR);
+        mod = val->modifier;    /* as deref()'s NODE case: p[2] is p+4 */
         arg = val->op;
         val = (expnode *) (INTP) val->val.sp;  /* a SYM, for deref() */
     }
@@ -565,12 +572,12 @@ register expnode *val;
             if (cflag) {
                 if(op == AND) ol(clra);
                 ot(s);
-                doref('b',arg,val,0);
+                doref('b',arg,val,mod);
             } else {
                 ot(s);
-                doref('a',arg,val,0);
+                doref('a',arg,val,mod);
                 ot(s);
-                doref('b',arg,val,1);
+                doref('b',arg,val,mod+1);
             }
             break;
         case CONST:
