@@ -381,6 +381,8 @@ typedef struct initstruct {
                          * a function definition no prologue or epilogue
                          * (step 34, nitros9-c-libs' printf.c) */
 #define NORTSK      50  /* CMOC's __norts__: no rts after an asm function */
+#define QVOL        1   /* symdb.c qualset() bits: volatile (phase A) */
+#define QCONST      2   /* and const (D134) */
 #define INCODE      1   /* -m: a global's offset (else unused) when it is a
                          * const object in the code, read ,pcr as CMOC
                          * puts it in rodata (D90) */
