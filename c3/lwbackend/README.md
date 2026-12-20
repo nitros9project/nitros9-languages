@@ -104,9 +104,12 @@ overridden. Each link names exactly one of them.
 * `psect NAME,…` → `section code`; `endsect` → return to the enclosing section
   (RMA nests; lwasm doesn't) or `endsection` for the final one; `nam`/`ttl` →
   comments.
-* Emits `EXPORT` for every non-temporary defined label and `EXTERN` for every
-  referenced-but-undefined symbol (RMA auto-externed via ROF; lwasm needs them
-  declared). The `_N`/`_ON` compiler temporaries and string labels stay local.
+* Emits `EXPORT` for every label defined with a trailing colon, RMA's mark of
+  a global, and `EXTERN` for every referenced-but-undefined symbol (RMA
+  auto-externed via ROF; lwasm needs them declared). A C `static`, the
+  `_N`/`_ON` compiler temporaries and string labels have no colon and stay
+  local, so a library file's `static` cannot capture a program's reference to
+  the same name (`tests/statics.sh`).
 * `vsect` (static/global data) is split for the OS-9 module model, where the
   data area is *allocated* (not loaded) by `F$Fork`:
   * **uninitialised** vsects (only `rmb`/`rzb`) reserve straight into `bss`;
