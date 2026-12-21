@@ -231,8 +231,10 @@ register expnode *node;
     chcall = node->op == CALL && (node->type == CHAR || node->type == UCHAR);
     switch(node->op){
         case AND:
+            /* D140: "& 255" is a lone clra (trouble() skips andb #$ff),
+             * whose flags say "zero" whatever B holds: compare it too */
             if((lhs = node->right)->op != CONST
-                        || (unsigned)lhs->val.num > 255) flag = 1;
+                        || (unsigned)lhs->val.num >= 255) flag = 1;
             break;
         case ASSIGN:
             if (isreg(node->left->op)
@@ -274,6 +276,12 @@ register expnode *node;
 
     shiftflag = 0;
     tranexp(node);
+#ifdef REGCONTS
+    /* D138: an unsigned char register tracking already has in B ("uc &=
+     * m; if (uc && ...)"): the widening is a lone clra, whose flags say
+     * "zero" whatever B holds. Compare D with 0, as for ++uc (D95) */
+    if (node->op == UTOI && node->left->op == DREG) ucmp = 1;
+#endif
 
     switch(node->op) {
         case XREG:

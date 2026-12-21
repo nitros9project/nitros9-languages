@@ -731,6 +731,12 @@ pstr()
                 getch();
         }
 
+        /* D144: a character constant is its char's value as an int,
+         * and char is signed: '\x82' is -126, as gcc (and Linux was)
+         * read it; DCC made it 130, so "c == '\x82'" was never true
+         * (wco68's cmpb rule hid it until D142) */
+        symval = ((symval & 255) ^ 128) - 128;
+
         if (cc!='\'')
                 error(M_UNTERMINATED_CHARACTER_CONSTA);
         else
@@ -917,9 +923,11 @@ dobslash()
         }
 
         else if (isoct(c)) {
+                /* D136: C's octal escape is at most three digits, c the
+                 * first ("\0110" is a tab and '0', not 'H') */
                 c -= '0';
                 n=0;
-                while(isoct(cc) && n++<3) {
+                while(isoct(cc) && n++<2) {
                         c = (c << 3) + (cc - '0');
                         getch();
                 }

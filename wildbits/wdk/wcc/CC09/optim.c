@@ -448,6 +448,52 @@ diverr()
 }
 
 
+/* D143: "(char) e", "(unsigned char) e" for an e of a wider arithmetic
+ * type tl (not a pointer: "(char)&c+1" is old OS-9 code's "(char *)&c
+ * + 1", which C leaves to the compiler). DCC kept e as it was (cvt's
+ * "case CHAR: t=INT"), so (char) 1000 was 1000 and (unsigned char) -1
+ * was -1. Now e & 255 (ldd e, clra: andb #$ff is never written) and,
+ * for char, a CTOI around it (sex): the operand is in D before the
+ * widening, as a char function's result is. A constant is folded */
+narrow(node,t,tl)
+register expnode *node;
+{
+    register expnode *p;
+
+    /* tl INT, LONG, UNSIGN, ULONG, FLOAT or DOUBLE */
+    if ((t != CHAR && t != UCHAR) || tl == CHAR || tl == UCHAR
+                    || tl == UNDECL || tl >= STRUCT)
+        return;
+    if (node->op == CONST) {
+        node->val.num = t == CHAR ? (char) node->val.num
+                                  : node->val.num & 255;
+        return;
+    }
+    wrapop(node,AND);                   /* node: e & 255 */
+    node->right = p = newnode(CONST,0,0,255,0,0);
+    p->type = INT;
+    p->size = node->size = INTSIZE;
+    p->sux = 0;
+    p->dimptr = 0;
+    node->val.num = 0;
+    if (t == CHAR) wrapop(node,CTOI);
+}
+
+
+/* node becomes op over a copy of itself (cvt, narrow) */
+wrapop(node,op)
+register expnode *node;
+{
+    register expnode *p;
+
+    p = newnode(0,0,0,0,0,0);
+    nodecopy(node,p);
+    node->op = op;
+    node->left = p;
+    node->right = NULL;
+}
+
+
 /* mammoth tree type checker.
  * checks for correct descendant nodes,
  * rewrites tree and converts types where neccessary,
@@ -570,7 +616,11 @@ expnode *node;
                 t = incref(t);
             }
             if (isptr(t)) cvt(lhs,INT);
-            else t = cvt(lhs,t);
+            else {
+                tl = lhs->type;
+                t = cvt(lhs,t);
+                narrow(lhs,node->type,tl);
+            }
             dptr = node->dimptr;
             size = node->size;
             release(node);
@@ -999,7 +1049,6 @@ register expnode *node;
 cvt(node,t)
 register expnode *node;
 {
-    expnode *ptr;
     DBLETYPE *dblptr;
     int op;
 
@@ -1192,13 +1241,7 @@ fixint:
             break;
 #endif
     }
-    if (op) {
-        ptr=newnode(0,0,0,0,0,0);
-        nodecopy(node,ptr);
-        node->op=op;
-        node->left=ptr;
-        node->right=NULL;
-    }
+    if (op) wrapop(node,op);
 #ifdef DEBUG
 /*    fprintf(stderr,"**cvt: exit type=%d\n",t);*/
 #endif

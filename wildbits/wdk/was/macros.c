@@ -346,7 +346,7 @@ pullMac (ZILCH)
 int
 getmacline (ZILCH)
 {
-    char _macchr;
+    int _macchr;        /* D137: a char ended the line at any byte over 127 */
 
     while (DoingMacro)
     {
