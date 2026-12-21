@@ -42,13 +42,21 @@ char *s,*p;
 
 	while (*p) {
 		if (*p == '<') {
+			int neg = *s == '-';
+
+			if (neg)
+				s++;
 			if (isdigit (*s)) {
 				unsigned n = 0;
 				do {
 					n = n * 10 + *s++ - '0';
-				} while (isdigit (*s));
+				} while (isdigit (*s) && n < 1000);
 
-				if (n > 255)
+				/* D142: a signed byte, -128 to 127, not 0 to
+				 * 255: "sex cmpd #n" is "cmpb #n" only there
+				 * (with 200 cmpd is always "less", cmpb
+				 * compares -56); D144 made '\x82' -126 */
+				if (n > 127 + neg)
 					return 0;
 			} else return 0;
 			p++;

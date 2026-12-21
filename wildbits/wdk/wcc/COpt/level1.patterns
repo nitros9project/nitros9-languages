@@ -259,10 +259,10 @@ leax 1,x * -1,x
 leax 2,x * -2,x
 ^1 ,x++
 
+# D142: "<" is -128 to 127 (match.c), where cmpb's flags are cmpd's after
+# sex. DCC's "clra cmpd #<" -> "cmpb" is gone: a signed branch after it
+# (int comparisons are signed) read B 128-255 as negative
 sex * cmpd #<
-cmpb ^1
-
-clra * cmpd #<
 cmpb ^1
 
 sex * clra *

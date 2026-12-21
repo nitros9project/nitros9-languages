@@ -843,7 +843,7 @@ char *lncopy ();
 int
 getsrcline (ZILCH)
 {
-    char _curchr;
+    int _curchr;        /* D137: getc's result; a char took 0xFF for EOF */
     register char *_dest;
 
     /* If we are in a macro, get it from macro file,

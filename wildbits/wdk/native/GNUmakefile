@@ -97,6 +97,9 @@ wcc68p1_OBJS	:= cmain misc build optim stats inits get local lex declare \
 wcc68p1_DEFS	:= -DREGCONTS -DWPASS1
 wcc68p1_MEM	:= 10
 wcc68p1_CC	:= -s
+# D143: no %ld in pass 1 either (it writes the intermediate file in
+# binary; pass 2 prints long constants): their printf's pflinit stays out
+wcc68p1_PRE	:= $(DEVSYS)/ncl/obj/pfldummy.r
 wcc68p2_DIR	:= $(DEVSYS)/wcc/CC09
 wcc68p2_OBJS	:= ir2 misc longs floats codgen local tranexp regscont bool \
 		   symdb bank

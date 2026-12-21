@@ -607,6 +607,27 @@ register expnode *node;
 }
 
 
+/* D141: does reaching a leaf (isdleaf's) load or index X? "*p" loads p
+ * into X; through U or Y, or a constant, it doesn't */
+usesx(node)
+register expnode *node;
+{
+    register expnode *p;
+
+    if (node->op != STAR) return 0;
+    switch ((p = node->left)->op) {
+        case CONST:
+        case UREG:
+#ifdef USE_YREG
+        case YREG:
+#endif
+            return 0;
+    }
+    if (regandcon(p) && p->left->op != XREG) return 0;
+    return 1;
+}
+
+
 regandcon(p)
 register expnode *p;
 {
@@ -653,12 +674,49 @@ register expnode *node;
 }
 
 
+/* D143: a store into a char (=, +=, -=, *=, &=, |=, ^=) needs only the
+ * right side's low byte, so narrow's wrappers (optim.c: "(char) e" is
+ * CTOI(e & 255)) and any "& 255" only cost there; for "=" (all) a
+ * char's widening too. Not /=, %=, >>=, <<= (between ASSMUL and
+ * ASSAND). Pass 2's, so pass 1 keeps its room. The right side to use */
+expnode *
+unnarrow(node,op,all)
+expnode *node;
+{
+    register expnode *p, *q;
+
+    p = node->right;
+    if (((q = node->left)->type != CHAR && q->type != UCHAR)
+                    || (op > ASSMUL && op < ASSAND))
+        return p;
+    for (;;) {
+        switch (p->op) {
+            case AND:
+                if ((q = p->right)->op != CONST || q->val.num != 255)
+                    return p;
+                release(q);
+                goto drop;
+            case CTOI:
+            case UTOI:
+                if (!all && p->left->op != AND)
+                    return p;
+drop:
+                q = p->left;
+                release(p);
+                p = q;
+                continue;
+        }
+        return p;
+    }
+}
+
+
 doass(node)
 register expnode *node;
 {
     register expnode *lhs,*rhs,*savlhs;
 
-    rhs = node->right;
+    rhs = node->right = unnarrow(node,ASSIGN,1);
     lhs = node->left;
     savlhs = NULL;
     if (isreg(lhs->op)) {
@@ -758,12 +816,14 @@ expnode *node;
     register expnode *lhs,*rhs;
 #ifdef REGCONTS
     int inreg;
+    expnode *savlhs;
 #endif
 
     lhs = node->left;
-    rhs = node->right;
+    rhs = node->right = unnarrow(node,op,0);
 
 #ifdef REGCONTS
+    savlhs = treecopy(lhs);     /* the target as written, for below */
     inreg = 0;
     if (cmptrees(lhs,dregcont)) inreg = DREG;
     else if (cmptrees(lhs,xregcont)) inreg = XREG;
@@ -795,6 +855,9 @@ expnode *node;
                 }
                 node->op = lhs->op;
                 node->val.num = 0;
+#ifdef REGCONTS
+                reltree(savlhs);
+#endif
                 return;
             case AND:
             case OR:
@@ -821,13 +884,26 @@ ord:
         }
 #endif
         if (lhs->type == CHAR) gen(CTOI);
+        else if (lhs->type == UCHAR)
+            /* D139: "uc >>= n", "/=", "%=": A must be 0 (ldb loaded only
+             * B, A held anything) or its bits come down into B; the
+             * others' low byte doesn't depend on A */
+            switch (op) {
+                case DIV: case MOD: case SHR:
+                case UDIV: case UMOD: case USHR:
+                    gen(UTOI);
+            }
         switch (op) {
             case AND:
             case OR:
             case XOR:
             case PLUS:
             case MINUS:
-                if (isdleaf(rhs)) {
+                /* D141: a target addressed through X ("gc[i] ^= *p")
+                 * and a right side that loads X (ldx p) can't share it:
+                 * the default path stacks the target's address first */
+                if (isdleaf(rhs) && !((lhs->op & NOTIND) == XIND
+                                      && usesx(rhs))) {
                     tranexp(rhs);
 #ifdef REGCONTS
                     /* D63: register tracking found the value already in
@@ -869,6 +945,11 @@ ord:
             gen(LOAD,DREG,STACK);
         } else transexp(lhs);
     }
+    /* D135: X may hold the target or something made from it ("s += 2"
+     * done as tfr x,d / addd #2 / std s leaves X with the old s), as doass
+     * forgets it; D is given the new value below */
+    if (xregcont && subtree(savlhs,xregcont)) setxreg(NULL);
+    reltree(savlhs);
 #endif
     gen(STORE,DREG,NODE,lhs);
     node->op=DREG;
@@ -1003,6 +1084,7 @@ register int dest;
     int op, size, reg;
 #ifdef REGCONTS
     register expnode *temp;
+    expnode *orig;
 #endif
 
 #ifdef DEBUG
@@ -1011,6 +1093,7 @@ register int dest;
 
     lhs = node->left;
 #ifdef REGCONTS
+    orig = treecopy(lhs);
     temp = treecopy(lhs);
     tranexp(lhs);
     if (lhs->op != DREG && lhs->op != XREG) {
@@ -1065,6 +1148,13 @@ register int dest;
     }
 #endif
     gen(STORE,reg,NODE,lhs);
+#ifdef REGCONTS
+    /* D135: the other register may hold the target or something made
+     * from it (D holds s and X *s): it holds the old value now */
+    if (reg != XREG && xregcont && subtree(orig,xregcont)) setxreg(NULL);
+    if (reg != DREG && dregcont && subtree(orig,dregcont)) setdreg(NULL);
+    reltree(orig);
+#endif
 
     switch (op) {
         case INCAFT:
