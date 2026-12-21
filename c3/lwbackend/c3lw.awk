@@ -8,8 +8,9 @@
 #   * psect NAME,...        -> section code
 #     endsect (closing it)  -> endsection
 #   * nam / ttl             -> dropped (comment)
-#   * EXPORT every non-temporary defined label; EXTERN every referenced symbol
-#     not defined here (RMA auto-externed these via ROF; lwasm needs them
+#   * EXPORT every label defined with a trailing colon (RMA's mark of a
+#     global; a C `static` has none and stays local); EXTERN every referenced
+#     symbol not defined here (RMA auto-externed these via ROF; lwasm needs them
 #     declared).
 #
 # Data (vsect):  c3 keeps statics/globals in vsects, addressed "name,y" with Y
@@ -294,6 +295,9 @@ END {
 		lbl = tok_label(s)
 		if (lbl != "") {
 			defined[lbl] = 1
+			# RMA marks a global with a trailing colon; a bare label (a C
+			# `static`) stays local to this file
+			if (s ~ /^[^ \t:]+:/) global[lbl] = 1
 			if (depth > 0) isdata[lbl] = 1
 		}
 		rest = s
@@ -308,9 +312,8 @@ END {
 	# ---- emit EXTERN / EXPORT header ----
 	for (t in referenced)
 		if (!(t in defined)) print "\textern\t" t
-	for (t in defined)
-		if (t !~ /^_[0-9]/ && t !~ /^_O[0-9]/ && t != "")
-			print "\texport\t" t
+	for (t in global)
+		print "\texport\t" t
 
 	# ---- pass 2: translate body ----
 	nreloc = 0; ndrel = 0; ncrel = 0; region = 0
