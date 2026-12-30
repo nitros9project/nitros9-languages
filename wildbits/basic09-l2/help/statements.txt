@@ -20,7 +20,7 @@ Debugging        {PAUSE} {TRON} {TROFF|TRON}
 Other            {BASE} {DEG} {RAD|DEG} {REM} {BYE}
 
 Expressions use the {Operators} and the {Functions}.
-See also {DEFUSE} and {USE} (the editor's shared TYPE and PARAM lines).
+See also {DEFUSE} and {USE} (basic09-l2's shared TYPE and PARAM lines).
 
 == PROCEDURE | Procedures
 A program is a set of procedures; each one is compiled on its own.

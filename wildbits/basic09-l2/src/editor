@@ -758,7 +758,16 @@ DCTHE9 rts return
 ***************
 * Decompile (* --- *) Remark
 REMRK2 fcs "(*" Remark literal
-DCSREM leax >REMRK2,PCR
+DCSREM equ *
+ ifne L2B09RT
+ tst PRTCTL LIST (SAVE keeps the joined line: the
+ bmi DCSRE1 file needs no DEFUSE blocks)
+ lda 1,Y "(*!": a USE line l2b09cc joined?
+ cmpa #'!
+ lbeq DCUSE
+DCSRE1 equ *
+ endc
+ leax >REMRK2,PCR
  bra DCREM2
 
 * Decompile Remark Statement
@@ -1274,6 +1283,42 @@ STEPRN lsl I.RUNM
  coma
  ror I.RUNM
  lbra INTERP
+
+***************
+ ifne L2B09RT
+* DCUSE: l2b09cc made this line from a USE line: its block's TYPE and
+*   PARAM lines, then "(*!" and the line (comand's L2LDLN).  List the
+*   line as it was written, in place of all that (LIST only; SAVE
+*   writes the joined line, which loads with no block): the statements
+*   start at the first T or P in the buffer (TYPE or PARAM; what LIST
+*   puts in front, the offset in hex and ERR, has neither)
+DCUSE ldx I.IOBG
+DCUS1 cmpx I.IOPT
+ bhs DCUS2
+ lda ,X
+ cmpa #'T
+ beq DCUS2
+ cmpa #'P
+ beq DCUS2
+ leax 1,X
+ bra DCUS1
+DCUS2 stx I.IOPT
+ tfr X,D
+ subd I.IOBG
+ stb I.IOCT
+ ldb ,Y+ the comment's count
+ leay 1,Y past the "!"
+ decb
+DCUS3 lda ,Y and the line's indent (LIST indents it)
+ cmpa #V$SPAC
+ bne DCUS4
+ cmpb #1
+ beq DCUS4
+ leay 1,Y
+ decb
+ bra DCUS3
+DCUS4 lbra DCREM3
+ endc
 
 ***************
 * Decompile FAR (no space after the ':' before it)

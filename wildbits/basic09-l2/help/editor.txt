@@ -588,8 +588,11 @@ at the end.
 The block's name must not be a procedure's name. When you change a
 block, the next {Make} loads again every procedure that uses it.
 
-Only the editor knows DEFUSE and USE. l2b09run and stock Basic09 do
-not. (Until 2026-10-24 the block was called DEFTYPE.)
+The compiler, l2b09cc, does DEFUSE and USE as it loads a file, so a
+file with them also loads without the editor: from l2b09run in the
+shell, or from another editor. Each USE needs its block in the same
+file. Stock Basic09 does not know them. (Until 2026-10-24 the block
+was called DEFTYPE.)
 
 == USE | USE statement
 USE <name> brings the TYPE and PARAM lines of a {DEFUSE} block into a
@@ -602,10 +605,11 @@ procedure.
 Put USE on a line of its own, before the {DIM} and {PARAM} lines that
 need the types. Any case works, and it may be indented.
 
-{Make} sends the USE line as the block's {TYPE} and {PARAM} lines, joined by
-backslashes, so the program's line numbers do not change. An error in
-the types shows on the USE line. If no block has that name, the
-compiler reports an error on the line.
+{Make} sends the blocks and the procedures as you wrote them, and the
+compiler reads the USE line as the block's {TYPE} and {PARAM} lines,
+joined by backslashes, so the program's line numbers do not change.
+An error in the types shows on the USE line. If no block has that
+name, the compiler reports an error on the line.
 
 The joined text may be at most 200 characters. Put more in a second
 block, with a USE line of its own.

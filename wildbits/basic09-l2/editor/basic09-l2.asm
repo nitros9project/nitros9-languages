@@ -343,7 +343,6 @@ ppmid               rmb       1                   the last read had no CR
 ppskip              rmb       1                   and it was a USE line's
 usep                rmb       4                   USE: a line of the procedure
 ppkc                rmb       1                   pretty print: where the keyword case is (pp.asm)
-hdrp                rmb       4                   USE: a line of the DEFUSE block
 wtab                rmb       MAXWATCH*WT.SIZE      watches
 ptab                rmb       MAXPROC*PR.SIZE     procedures l2b09run holds
 mtab                rmb       MAXMSG*MS.SIZE      messages

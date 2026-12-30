@@ -484,6 +484,13 @@ L2SXSZ equ 3+3*L2SXN
 SX.OWN equ 0 the procedure it is for
 SX.N equ 2 names in it
 SX.TAB equ 3 the entries: offset (2), letter (1)
+* l2b09cc: below the symbol index, the DEFUSE blocks of the file being
+* loaded (comand's L2LDLN): the bytes used (2), then per block its name
+* (in capitals, ending in 0) and its TYPE and PARAM lines joined (ending
+* in a carriage return)
+L2DUSZ equ $400 its size
+L2DUTX equ 200 a block's text at most, so a USE line fits the 256 of a line
+L2DUMX equ 32+L2DUTX+1 a block at most (a name keeps 30 characters)
 L2BLSZ equ $2000 MMU block size (8K on Wildbits and CoCo 3)
 L2TOPU equ $1D00 Usable part of the top slot: $FD00-$FFFF is fixed on
 *                 Wildbits ($FE00-$FFFF on the CoCo 3)

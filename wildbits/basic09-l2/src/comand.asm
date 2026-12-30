@@ -1195,6 +1195,7 @@ START0 std ,--U clear DP Globals
  addd #L2BPSZ breakpoint table between directory and procedures
  ifne L2B09CC
  addd #L2SXSZ and below it the symbol index (compil's SYMSRC)
+ addd #L2DUSZ and the DEFUSE blocks (L2LDLN)
  endc
  std G.PRCA
  std I.STBG
@@ -1596,7 +1597,15 @@ LOAD equ *
  OS9 I$Open Open the input file
  bcs LODER1 Exit if error
  sta BASINP Save working path
+ ifne L2B09CC
+ lbsr L2DUB no DEFUSE blocks yet: they last for one file
+ ldd #2
+ std ,X
+ lbsr L2LDLN Read next line (DEFUSE and USE done)
+ bcs LODER1 ..only blocks, or nothing
+ else
  bsr INLINE Read next line
+ endc
  bsr PRCLIT Does it contain a 'procedure' literal?
  bne LODERR ..no; error exit (dump file?)
 LOAD1 lbsr J$NAME get procedure name
@@ -1614,7 +1623,11 @@ LOAD15 ldy  ,S get ptr to procedure name
  lbsr PRTLIN Print it
 LOAD2 ldb G.SIGN (abort) signal?
  bne LODEOF ..yes; return signal as error
+ ifne L2B09CC
+ lbsr L2LDLN Loop :get (next) source line
+ else
  bsr INLINE Loop :get (next) source line
+ endc
  bcs LODEOF I/O error ..end of file?
  lda G.VARS Enough memory to compile?
  cmpa #2 (at least 2 pages required)
@@ -1658,6 +1671,301 @@ PRCLI1 lda ,X+
  bpl PRCLI1 Loop until all characters are checked
 CMDNOP clra (l2b09run: an empty command line)
 PRCLI9 rts RETURN to user
+
+ ifne L2B09CC
+***************
+* Subroutine L2LDLN
+*   LOAD's next source line (INLINE), with basic09-l2's shared
+*   declarations done here, so that any editor can send its file as
+*   it is (docs/COMPILER.md, "DEFUSE and USE"):
+*   - "DEFUSE <name>" to "END DEFUSE": a block of TYPE and PARAM lines,
+*     kept for the rest of the file as those lines joined, each without
+*     its comment and followed by " \ " (at most L2DUTX bytes).  Other
+*     lines in it are left out.  The block, and the lines after it up
+*     to the next PROCEDURE or DEFUSE line, are not compiled: a DEFUSE
+*     line ends the procedure before it.
+*   - "USE <name>": the line becomes the block's text, then "(*!" and
+*     the line itself, so that one source line stays one I-Code line;
+*     LIST shows it as the line (DCUSE in editor).
+*     An unknown name leaves the line as it is (an error).
+*   The editor sent the same text, with "(* ", before 2026-12-29
+*   (docs/EDITOR.md).
+* Returns as INLINE: carry (B = error), or (Y)=the line
+
+L2LDLN bsr INLINE
+ bcs L2LD9
+ leax L2DEFW,PCR DEFUSE <name>?
+ bsr L2WRD
+ lbcc L2DEF
+ leax L2USEW,PCR USE <name>?
+ bsr L2WRD
+ lbcc L2USE
+L2LDOK ldy I.IOBG
+ andcc #^Carry
+L2LD9 rts
+
+* L2WRD: is the line spaces, the word at (X), a space and a name?
+*   Carry clear and (Y)=the name if so
+L2WRD ldy I.IOBG
+ bsr L2KW
+ bcs L2W9
+ lda ,Y
+ cmpa #$20 (space)
+ bne L2WNO
+ bsr L2SKSP
+ lda ,Y
+ bra L2NCH
+L2WNO orcc #Carry
+L2W9 rts
+
+* L2KW: past the spaces at (Y), then past the word at (X) (capitals,
+*   ending in 0) in any case; carry if it is not there
+L2KW bsr L2SKSP
+L2KW1 lda ,X+
+ beq L2KW8
+ pshs A
+ lda ,Y+
+ bsr L2UPC
+ cmpa ,S+
+ beq L2KW1
+ orcc #Carry
+ rts
+L2KW8 andcc #^Carry
+ rts
+
+* L2SKSP: (Y) past spaces
+L2SKSP lda ,Y+
+ cmpa #$20 (space)
+ beq L2SKSP
+ leay -1,Y
+ rts
+
+* L2UPC: (A) in capitals
+L2UPC cmpa #'a
+ blo L2UP9
+ cmpa #'z
+ bhi L2UP9
+ suba #'a-'A
+L2UP9 rts
+
+* L2NCH: carry clear if (A) is a letter, digit or underscore; keeps A
+L2NCH pshs A
+ cmpa #'_
+ beq L2NC8
+ suba #'0
+ cmpa #10
+ blo L2NC8
+ lda ,S
+ bsr L2UPC
+ suba #'A
+ cmpa #26
+ blo L2NC8
+ orcc #Carry
+ puls A,PC
+L2NC8 andcc #^Carry
+ puls A,PC
+
+* L2DUB: (X)=the DEFUSE block area (below the symbol index)
+L2DUB ldd G.DIRA
+ inca
+ tfr D,X
+ rts
+
+* L2END: carry clear if the line is "END DEFUSE"
+L2END ldy I.IOBG
+ leax L2ENDW,PCR
+ bsr L2KW
+ bcs L2EN9
+ leax L2DEFW,PCR
+ bra L2KW
+L2EN9 rts
+
+* L2DEF: "DEFUSE <name>", (Y)=the name: keep the block
+L2DEF bsr L2DUB
+ ldd ,X
+ cmpd #L2DUSZ-L2DUMX
+ lbhi L2DNR no room: left out (a USE of it is an error)
+ leau D,X (U)=where it goes
+ ldb #30
+L2DF1 lda ,Y+ its name
+ bsr L2NCH
+ bcs L2DF2
+ bsr L2UPC
+ sta ,U+
+ decb
+ bne L2DF1
+L2DF2 clr ,U+
+ pshs U (,S)=where its text starts
+L2DF3 lbsr INLINE its lines
+ bcs L2DFE ..the file ended in it
+ bsr L2END
+ bcc L2DFE
+ ldy I.IOBG
+ bsr L2SKSP
+ pshs Y
+ leax L2TYPW,PCR TYPE or PARAM, and a space?
+ lbsr L2KW
+ bcc L2DF4
+ ldy ,S
+ leax L2PRMW,PCR
+ lbsr L2KW
+ bcs L2DF9 ..other lines are left out
+L2DF4 lda ,Y
+ cmpa #$20 (space)
+ bne L2DF9
+ puls Y the line from its first word
+L2DF5 lda ,Y+ up to its end or a comment (it would hide
+ cmpa #V$CR the rest of the joined line)
+ beq L2DF7
+ cmpa #'(
+ bne L2DF6
+ ldb ,Y
+ cmpb #'*
+ beq L2DF7
+L2DF6 bsr L2DPUT
+ bra L2DF5
+L2DF7 lda ,-U drop the spaces and the backslash in front
+ cmpa #$20 (space) of the comment
+ beq L2DF7
+ cmpa #'\
+ beq L2DF7
+ leau 1,U
+ lda #$20 (space) then " \ "
+ bsr L2DPUT
+ lda #'\
+ bsr L2DPUT
+ lda #$20 (space)
+ bsr L2DPUT
+ bra L2DF3
+L2DF9 leas 2,S
+ bra L2DF3
+L2DFE pshs CC,B the block ends: a carriage return, and its size
+ lda #V$CR
+ sta ,U+
+ lbsr L2DUB
+ pshs X
+ tfr U,D
+ subd ,S++
+ std ,X
+ puls CC,B
+ leas 2,S
+ lbcs L2LD9 ..end of file
+ bra L2SKP
+
+* L2DPUT: (A) to the block at (U) while its text is shorter than L2DUTX
+L2DPUT pshs A,U (5,S)=where the text starts
+ tfr U,D
+ subd 5,S
+ cmpd #L2DUTX
+ puls A,U
+ bhs L2DP9
+ sta ,U+
+L2DP9 rts
+
+* L2DNR: a block with no room: its lines up to END DEFUSE go
+L2DNR lbsr INLINE
+ lbcs L2LD9
+ lbsr L2END
+ bcs L2DNR
+* L2SKP: the lines after a block, up to the next PROCEDURE or DEFUSE
+L2SKP lbsr INLINE
+ lbcs L2LD9
+ leax L2DEFW,PCR
+ lbsr L2WRD
+ lbcc L2DEF
+ ldy I.IOBG
+ lbsr PRCLIT
+ bne L2SKP
+ lbra L2LDOK
+
+* L2USE: "USE <name>", (Y)=the name: the block's text, "(*!", the line
+L2USE lbsr L2DUB find the block
+ ldd ,X
+ leau D,X (U)=the end of the blocks
+ leax 2,X
+L2US1 pshs U
+ cmpx ,S++
+ lbhs L2LDOK ..none: the line as it is
+ pshs Y
+L2US2 lda ,X+
+ beq L2US4 ..its name ended
+ pshs A
+ lda ,Y+
+ lbsr L2UPC
+ cmpa ,S+
+ beq L2US2
+L2US3 lda ,X+ not this one: past its name
+ bne L2US3
+L2US35 lda ,X+ and its text
+ cmpa #V$CR
+ bne L2US35
+ puls Y
+ bra L2US1
+L2US4 lda ,Y the line's name must end too
+ lbsr L2NCH
+ bcc L2US35
+ leas 2,S
+ pshs X (3,S)=the text
+ ldb #3 (2,S)=the shift: its length and "(* "
+L2US5 lda ,X+
+ cmpa #V$CR
+ beq L2US6
+ incb
+ bra L2US5
+L2US6 pshs B
+ ldx I.IOBG the line's length
+L2US7 lda ,X+
+ cmpa #V$CR
+ bne L2US7
+ tfr X,D
+ subd I.IOBG
+ pshs D (,S)=the length moved
+ addb 2,S
+ adca #0
+ cmpd #256 at most a whole line
+ bls L2US8
+ ldd #256
+ subb 2,S
+ sbca #0
+ std ,S
+L2US8 ldx I.IOBG
+ ldd ,S
+ leax D,X past what moves
+ lda #V$CR (it may be cut short)
+ sta -1,X
+ tfr X,D
+ addb 2,S
+ adca #0
+ tfr D,Y
+L2US9 lda ,-X move it up
+ sta ,-Y
+ cmpx I.IOBG
+ bhi L2US9
+ ldx 3,S the text in front
+ ldy I.IOBG
+L2USA lda ,X+
+ cmpa #V$CR
+ beq L2USB
+ sta ,Y+
+ bra L2USA
+L2USB ldd #'(*256+'*
+ std ,Y++
+ lda #'! (the mark the decompiler lists as the line)
+ sta ,Y
+ leas 5,S
+ lbra L2LDOK
+
+L2DEFW fcc "DEFUSE"
+ fcb 0
+L2USEW fcc "USE"
+ fcb 0
+L2ENDW fcc "END"
+ fcb 0
+L2TYPW fcc "TYPE"
+ fcb 0
+L2PRMW fcc "PARAM"
+ fcb 0
+ endc
 
 ***************
 * Cold commands
