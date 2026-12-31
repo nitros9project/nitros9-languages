@@ -180,7 +180,7 @@ PRSTBL fdb ERIBEG-PRSTBL Global
 
 ERRCHR equ '^
 
-EREVRB lda M$EVRB ERROR - excessive verbage
+EREVRB lda #M$EVRB ERROR - excessive verbage
 
 ERRDIE pshs A save ERROR code
  ldx SRCBUF
