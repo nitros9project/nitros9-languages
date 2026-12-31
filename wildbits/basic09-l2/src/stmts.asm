@@ -268,9 +268,11 @@ SETGLB stx I.APRC Set active procedure address
 * Local: U,Y,D,CC Destroyed
 
 STMLUP stx I.ICPT Set I-Code ptr to current line
+ ifeq L2B09CC (l2b09cc runs no program: no breakpoints)
  tst L2NBP any breakpoints?
  beq STML05
  lbsr L2BPCK stop here if one is set on this statement
+ endc
 STML05 equ *
  lda I.RUNM Continuous execution?
  beq STML20 bra if so
@@ -1821,6 +1823,9 @@ DEBUG equ *
  lbsr J$L2EV
  lbra J$DBUG call debugger; then return
 L2ERRE fcs "%ERROR"
+ ifne L2B09CC
+L2INPW rts l2b09cc runs no program: it never waits in INPUT
+ else
 L2INPE fcs "%INPUT"
 L2SELW fcb $1B,$21 select this window (VTIO)
 * L2INPW: before INPUT or GET waits on path I.CNCH: if that is the
@@ -1845,6 +1850,7 @@ L2INPW pshs D,X,Y,U
  ldy #2
  OS9 I$Write (an error does not matter)
 L2INW9 puls D,X,Y,U,PC
+ endc
  else
  lbsr J$KALL kill all external procs
  ldb I.ERR Get error code
@@ -2276,6 +2282,7 @@ L2MWE stb 1,S
  orcc #1
  rts
 
+ ifeq L2B09CC
 ***************
 * Subroutine L2BPCK
 *   Breakpoint check, before each statement while breakpoints are
@@ -2308,6 +2315,7 @@ L2BPC5 lda I.RUNM
  ldd #1 even in the middle of STEP <n>
  std STEPS
 L2BPC9 rts
+ endc
 
  ttl FAR ARRAYS
  pag

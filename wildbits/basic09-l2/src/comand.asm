@@ -1599,8 +1599,10 @@ LOAD equ *
  sta BASINP Save working path
  ifne L2B09CC
  lbsr L2DUB no DEFUSE blocks yet: they last for one file
- ldd #2
- std ,X
+ ldd #L2DUHD
+ std DU.USED,X
+ clr DU.ERR,X
+ clr DU.FULL,X
  lbsr L2LDLN Read next line (DEFUSE and USE done)
  bcs LODER1 ..only blocks, or nothing
  else
@@ -1687,7 +1689,10 @@ PRCLI9 rts RETURN to user
 *   - "USE <name>": the line becomes the block's text, then "(*!" and
 *     the line itself, so that one source line stays one I-Code line;
 *     LIST shows it as the line (DCUSE in editor).
-*     An unknown name leaves the line as it is (an error).
+*     An unknown name leaves the line as it is (error 27), or is error
+*     13 (I-code Overflow) if a block was left out for want of room; a block
+*     with no END DEFUSE ends at the next PROCEDURE or DEFUSE line, and
+*     its USE lines are error 69 (Unmatched Control Structure).
 *   The editor sent the same text, with "(* ", before 2026-12-29
 *   (docs/EDITOR.md).
 * Returns as INLINE: carry (B = error), or (Y)=the line
@@ -1801,7 +1806,7 @@ L2DF3 lbsr INLINE its lines
  bsr L2END
  bcc L2DFE
  ldy I.IOBG
- bsr L2SKSP
+ lbsr L2SKSP
  pshs Y
  leax L2TYPW,PCR TYPE or PARAM, and a space?
  lbsr L2KW
@@ -1837,20 +1842,38 @@ L2DF7 lda ,-U drop the spaces and the backslash in front
  lda #$20 (space)
  bsr L2DPUT
  bra L2DF3
-L2DF9 leas 2,S
- bra L2DF3
-L2DFE pshs CC,B the block ends: a carriage return, and its size
- lda #V$CR
+L2DF9 leas 2,S other lines are left out, but a DEFUSE or
+ leax L2DEFW,PCR PROCEDURE line ends a block with no END DEFUSE
+ lbsr L2WRD (checked here, after TYPE and PARAM: J$NAME
+ bcc L2DFU marks the end of the name it finds in the line)
+ pshs U (and J$NAME keeps no register)
+ ldy I.IOBG
+ lbsr PRCLIT
+ puls U
+ beq L2DFU
+ lbra L2DF3
+L2DFE pshs CC,B the block ends
+ bsr L2DCL
+ puls CC,B
+ leas 2,S
+ lbcs L2LD9 ..end of file
+ bra L2SKP
+L2DFU ldu ,S no END DEFUSE: the block is only the mark, so
+ lda #L2DUNE that its USE lines are errors (69)
+ sta ,U+
+ bsr L2DCL
+ leas 2,S
+ bra L2SK1 and this line is read as after a block
+
+* L2DCL: the block at (U) ends: a carriage return, and the bytes used
+L2DCL lda #V$CR
  sta ,U+
  lbsr L2DUB
  pshs X
  tfr U,D
  subd ,S++
- std ,X
- puls CC,B
- leas 2,S
- lbcs L2LD9 ..end of file
- bra L2SKP
+ std DU.USED,X
+ rts
 
 * L2DPUT: (A) to the block at (U) while its text is shorter than L2DUTX
 L2DPUT pshs A,U (5,S)=where the text starts
@@ -1862,15 +1885,17 @@ L2DPUT pshs A,U (5,S)=where the text starts
  sta ,U+
 L2DP9 rts
 
-* L2DNR: a block with no room: its lines up to END DEFUSE go
-L2DNR lbsr INLINE
+* L2DNR: a block with no room: its lines up to END DEFUSE go, and
+*   a USE line with no block is then error 13, not 27
+L2DNR inc DU.FULL,X
+L2DN1 lbsr INLINE
  lbcs L2LD9
  lbsr L2END
- bcs L2DNR
+ bcs L2DN1
 * L2SKP: the lines after a block, up to the next PROCEDURE or DEFUSE
 L2SKP lbsr INLINE
  lbcs L2LD9
- leax L2DEFW,PCR
+L2SK1 leax L2DEFW,PCR
  lbsr L2WRD
  lbcc L2DEF
  ldy I.IOBG
@@ -1880,12 +1905,12 @@ L2SKP lbsr INLINE
 
 * L2USE: "USE <name>", (Y)=the name: the block's text, "(*!", the line
 L2USE lbsr L2DUB find the block
- ldd ,X
+ ldd DU.USED,X
  leau D,X (U)=the end of the blocks
- leax 2,X
+ leax L2DUHD,X
 L2US1 pshs U
  cmpx ,S++
- lbhs L2LDOK ..none: the line as it is
+ bhs L2USN ..none
  pshs Y
 L2US2 lda ,X+
  beq L2US4 ..its name ended
@@ -1905,7 +1930,19 @@ L2US4 lda ,Y the line's name must end too
  lbsr L2NCH
  bcc L2US35
  leas 2,S
- pshs X (3,S)=the text
+ lda ,X
+ cmpa #L2DUNE no END DEFUSE?
+ bne L2US45
+ lda #M$UCS ..Unmatched Control Structure
+ bra L2USF
+L2USN lbsr L2DUB no block: the line as it is (27), or 13 if one
+ lda DU.FULL,X was left out for want of room (not 32, Memory Full:
+ lbeq L2LDOK the editor's Make grows the workspace for that)
+ lda #M$ICOV
+L2USF ldx G.DIRA compil reports error (A) on the line
+ sta $100+DU.ERR,X
+ lbra L2LDOK
+L2US45 pshs X (3,S)=the text
  ldb #3 (2,S)=the shift: its length and "(* "
 L2US5 lda ,X+
  cmpa #V$CR

@@ -570,7 +570,8 @@ colhtx              fcn       " - use \ between statements, not :"
 * col_chk: is text line X a compile error's "^" line (spaces, then ^)
 * pointing at a ":" (not ":=") in the line before (lastout)?  Then the
 * next error message gives a hint (colhnt): Basic09 separates
-* statements with "\", and "PRINT 1 : PRINT 2" is error 31 (Missing DO)
+* statements with "\", and "PRINT 1 : PRINT 2" is error 11 (Excessive
+* Verbage; it gave 31, Missing DO, until compil's EREVRB got its #)
 col_chk             pshs      d,x,y
                     clrb
 cck1                lda       ,x+

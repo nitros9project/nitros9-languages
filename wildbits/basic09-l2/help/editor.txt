@@ -580,10 +580,13 @@ a block cannot USE another.
 
 A block can go before the first procedure or between procedures. A
 DEFUSE line ends the procedure before it, as a PROCEDURE line does.
+END DEFUSE ends the block. Without it, the block ends at the next
+PROCEDURE or DEFUSE line, and each USE of it is error 69 (Unmatched
+Control Structure).
 
-The block is not a procedure. Make does not send it, Run does not start
-it, and pretty print leaves it alone. A line in it may have a comment
-at the end.
+The block is not a procedure. Make sends it with the procedures, but
+it is not compiled, Run does not start it, and pretty print leaves it
+alone. A line in it may have a comment at the end.
 
 The block's name must not be a procedure's name. When you change a
 block, the next {Make} loads again every procedure that uses it.
@@ -613,6 +616,12 @@ name, the compiler reports an error on the line.
 
 The joined text may be at most 200 characters. Put more in a second
 block, with a USE line of its own.
+
+The compiler keeps a file's blocks in 2K, all of them, used or not:
+about 13 blocks of 130 characters, or more smaller ones. A block that
+does not fit is left out, and a USE of it is error 13 (I-code
+Overflow).
+Put blocks that only some programs need in their own files.
 
 {Pretty print} keeps your USE lines and blocks as you wrote them, and
 only sets the case of their keywords (Options > Keywords in capitals).

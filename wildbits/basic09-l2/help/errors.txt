@@ -207,6 +207,11 @@ statements with a backslash (\), or start a comment with (* or REM.
 
   x:=1 y:=2       <- write x:=1 \ y:=2
 
+A ":" between two statements, as in PRINT 1 : PRINT 2, is this
+error too: most BASICs separate statements with ":", Basic09 with a
+backslash, PRINT 1 \ PRINT 2.  The editor's message then says so.
+(Stock Basic09 reported a stray number here, often 31.)
+
 == Error 12 | Error 12: Illegal Statement Construction
 The statement does not have the form its keyword needs: a word is
 missing, in the wrong order, or not allowed here.
@@ -217,6 +222,10 @@ Compare the line with the statement's page in {Statements}.
 == Error 13 | Error 13: I-code Overflow
 The line compiles to more I-code than fits in the compiler's buffer.
 Split the line into several shorter statements.
+
+basic09-l2: on a {USE} line, the file's {DEFUSE} blocks did not all
+fit in the 2K the compiler keeps for them, and this one was left out.
+Put blocks that only some programs need in their own files.
 
 == Error 14 | Error 14: Illegal Channel Reference
 A path number is not given correctly after #.  The path must be a
@@ -312,10 +321,6 @@ a bound is missing after a comma.
 {WHILE} needs DO at the end of its condition.
 
   WHILE i<10 DO
-
-Basic09 also gives this error for a ":" between two statements, as in
-PRINT 1 : PRINT 2.  Basic09 separates statements with a backslash:
-PRINT 1 \ PRINT 2.  The editor's message then says so.
 
 == Error 32 | Error 32: Memory Full
 There is no room left in the workspace for the procedure being
@@ -523,6 +528,9 @@ A loop or {IF} is not closed, or a closing word has nothing to close:
 {FOR} without {NEXT}, {WHILE} without ENDWHILE, {REPEAT} without
 {UNTIL}, {LOOP} without ENDLOOP, {IF} without ENDIF.  Reported when
 the procedure is bound (%BERR).
+
+basic09-l2: on a {USE} line, its {DEFUSE} block has no END DEFUSE.
+The block ended at the next PROCEDURE or DEFUSE line.
 
 == Error 70 | Error 70: Illegal FOR Variable
 The {FOR} variable must be a simple INTEGER or REAL variable, not an

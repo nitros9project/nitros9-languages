@@ -762,8 +762,7 @@ DCSREM equ *
  ifne L2B09RT
  tst PRTCTL LIST (SAVE keeps the joined line: the
  bmi DCSRE1 file needs no DEFUSE blocks)
- lda 1,Y "(*!": a USE line l2b09cc joined?
- cmpa #'!
+ lbsr DCUSEQ a USE line l2b09cc joined?
  lbeq DCUSE
 DCSRE1 equ *
  endc
@@ -1292,6 +1291,62 @@ STEPRN lsl I.RUNM
 *   writes the joined line, which loads with no block): the statements
 *   start at the first T or P in the buffer (TYPE or PARAM; what LIST
 *   puts in front, the offset in hex and ERR, has neither)
+* DCUSEQ: Z if this line is one l2b09cc made from a USE line: in what
+*   LIST has written of it, past the offset and spaces, it starts with
+*   TYPE or PARAM, and its comment at (Y) (a length, then the text) is
+*   "!", any spaces, "USE" in any case and a space.  A comment a user
+*   wrote can look the same only by repeating all of that
+*   (nitros9-languages#33: "(* !!! do not change" did not)
+DCUSEQ pshs X,Y,U
+ ldx I.IOBG
+DCUQ0 lda ,X+ past the offset (hex digits) and spaces
+ cmpa #V$SPAC
+ beq DCUQ0
+ suba #'0
+ cmpa #'F-'0
+ bls DCUQ0
+ leax -1,X
+ cmpx I.IOPT nothing written there (a line of only the
+ bhs DCUQN comment: what follows is an older line's)
+ pshs X
+ leau DCUQT,PCR
+ bsr DCUQC
+ puls X
+ beq DCUQ1
+ leau DCUQP,PCR
+ bsr DCUQC
+ bne DCUQ9
+DCUQ1 leax 1,Y the comment, past its length
+ lda ,X+
+ cmpa #'!
+ bne DCUQ9
+DCUQ2 lda ,X+
+ cmpa #V$SPAC
+ beq DCUQ2
+ leax -1,X
+ leau DCUQU,PCR
+ bsr DCUQC
+DCUQ9 puls X,Y,U,PC
+DCUQN lda #1 (NE)
+ bra DCUQ9
+* DCUQC: Z if the text at (X) is the word at (U), in any case: capitals,
+*   0 for a space, ending in $FF
+DCUQC ldb ,U+
+ cmpb #$FF
+ beq DCUQC9 ..all of it (EQ)
+ lda ,X+
+ anda #$DF capitals (and a space is 0)
+ pshs B
+ cmpa ,S+
+ beq DCUQC
+DCUQC9 rts
+DCUQT fcc "TYPE"
+ fcb 0,$FF
+DCUQP fcc "PARAM"
+ fcb 0,$FF
+DCUQU fcc "USE"
+ fcb 0,$FF
+
 DCUSE ldx I.IOBG
 DCUS1 cmpx I.IOPT
  bhs DCUS2
