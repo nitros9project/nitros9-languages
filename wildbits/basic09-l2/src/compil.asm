@@ -180,6 +180,18 @@ PRSTBL fdb ERIBEG-PRSTBL Global
 
 ERRCHR equ '^
 
+ ifne L2B09CC
+* L2FERR: report the error comand's L2LDLN left for this line (a USE
+*   line whose block had no room or no END DEFUSE), if there is one
+L2FERR ldx G.DIRA
+ lda $100+DU.ERR,X
+ beq L2FER9
+ clr $100+DU.ERR,X
+ sty ERRPTR
+ bra ERRDIE
+L2FER9 rts
+ endc
+
 EREVRB lda #M$EVRB ERROR - excessive verbage
 
 ERRDIE pshs A save ERROR code
@@ -244,6 +256,9 @@ COMPIL puls X get return addr
  sty SRCBUF Set beginning of line past line number
  ldx ICDPTR
  stx IBUF Also I-Code buffer ditto
+ ifne L2B09CC
+ lbsr L2FERR an error comand's L2LDLN found for this line?
+ endc
 COMPI1 bsr STATEM Compile statement
  lda TOKEN
  lbsr OUTCOD

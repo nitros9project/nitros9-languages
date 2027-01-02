@@ -758,7 +758,15 @@ DCTHE9 rts return
 ***************
 * Decompile (* --- *) Remark
 REMRK2 fcs "(*" Remark literal
-DCSREM leax >REMRK2,PCR
+DCSREM equ *
+ ifne L2B09RT
+ tst PRTCTL LIST (SAVE keeps the joined line: the
+ bmi DCSRE1 file needs no DEFUSE blocks)
+ lbsr DCUSEQ a USE line l2b09cc joined?
+ lbeq DCUSE
+DCSRE1 equ *
+ endc
+ leax >REMRK2,PCR
  bra DCREM2
 
 * Decompile Remark Statement
@@ -1274,6 +1282,98 @@ STEPRN lsl I.RUNM
  coma
  ror I.RUNM
  lbra INTERP
+
+***************
+ ifne L2B09RT
+* DCUSE: l2b09cc made this line from a USE line: its block's TYPE and
+*   PARAM lines, then "(*!" and the line (comand's L2LDLN).  List the
+*   line as it was written, in place of all that (LIST only; SAVE
+*   writes the joined line, which loads with no block): the statements
+*   start at the first T or P in the buffer (TYPE or PARAM; what LIST
+*   puts in front, the offset in hex and ERR, has neither)
+* DCUSEQ: Z if this line is one l2b09cc made from a USE line: in what
+*   LIST has written of it, past the offset and spaces, it starts with
+*   TYPE or PARAM, and its comment at (Y) (a length, then the text) is
+*   "!", any spaces, "USE" in any case and a space.  A comment a user
+*   wrote can look the same only by repeating all of that
+*   (nitros9-languages#33: "(* !!! do not change" did not)
+DCUSEQ pshs X,Y,U
+ ldx I.IOBG
+DCUQ0 lda ,X+ past the offset (hex digits) and spaces
+ cmpa #V$SPAC
+ beq DCUQ0
+ suba #'0
+ cmpa #'F-'0
+ bls DCUQ0
+ leax -1,X
+ cmpx I.IOPT nothing written there (a line of only the
+ bhs DCUQN comment: what follows is an older line's)
+ pshs X
+ leau DCUQT,PCR
+ bsr DCUQC
+ puls X
+ beq DCUQ1
+ leau DCUQP,PCR
+ bsr DCUQC
+ bne DCUQ9
+DCUQ1 leax 1,Y the comment, past its length
+ lda ,X+
+ cmpa #'!
+ bne DCUQ9
+DCUQ2 lda ,X+
+ cmpa #V$SPAC
+ beq DCUQ2
+ leax -1,X
+ leau DCUQU,PCR
+ bsr DCUQC
+DCUQ9 puls X,Y,U,PC
+DCUQN lda #1 (NE)
+ bra DCUQ9
+* DCUQC: Z if the text at (X) is the word at (U), in any case: capitals,
+*   0 for a space, ending in $FF
+DCUQC ldb ,U+
+ cmpb #$FF
+ beq DCUQC9 ..all of it (EQ)
+ lda ,X+
+ anda #$DF capitals (and a space is 0)
+ pshs B
+ cmpa ,S+
+ beq DCUQC
+DCUQC9 rts
+DCUQT fcc "TYPE"
+ fcb 0,$FF
+DCUQP fcc "PARAM"
+ fcb 0,$FF
+DCUQU fcc "USE"
+ fcb 0,$FF
+
+DCUSE ldx I.IOBG
+DCUS1 cmpx I.IOPT
+ bhs DCUS2
+ lda ,X
+ cmpa #'T
+ beq DCUS2
+ cmpa #'P
+ beq DCUS2
+ leax 1,X
+ bra DCUS1
+DCUS2 stx I.IOPT
+ tfr X,D
+ subd I.IOBG
+ stb I.IOCT
+ ldb ,Y+ the comment's count
+ leay 1,Y past the "!"
+ decb
+DCUS3 lda ,Y and the line's indent (LIST indents it)
+ cmpa #V$SPAC
+ bne DCUS4
+ cmpb #1
+ beq DCUS4
+ leay 1,Y
+ decb
+ bra DCUS3
+DCUS4 lbra DCREM3
+ endc
 
 ***************
 * Decompile FAR (no space after the ':' before it)

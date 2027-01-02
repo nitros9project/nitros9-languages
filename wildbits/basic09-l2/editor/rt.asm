@@ -570,7 +570,8 @@ colhtx              fcn       " - use \ between statements, not :"
 * col_chk: is text line X a compile error's "^" line (spaces, then ^)
 * pointing at a ":" (not ":=") in the line before (lastout)?  Then the
 * next error message gives a hint (colhnt): Basic09 separates
-* statements with "\", and "PRINT 1 : PRINT 2" is error 31 (Missing DO)
+* statements with "\", and "PRINT 1 : PRINT 2" is error 11 (Excessive
+* Verbage; it gave 31, Missing DO, until compil's EREVRB got its #)
 col_chk             pshs      d,x,y
                     clrb
 cck1                lda       ,x+
@@ -1311,8 +1312,6 @@ prockw              fcn       "PROCEDURE"
 usekw               fcn       "USE"
 endkw               fcn       "END"
 defkw               fcn       "DEFUSE"
-typekw              fcn       "TYPE"
-parmkw              fcn       "PARAM"
 
 * mk_line: add the line at mkp to the signature (h1 = sum of the bytes,
 * h2 = sum of the h1s, hlen = length) and move mkp past its carriage
@@ -1430,12 +1429,27 @@ mkk9                rts
 killcm              fcn       "kill "
 
 * mk_write: the procedures to send, to the temp file; nsend = how many.
-* Carry (B = error) if it could not be written.
+* Every DEFUSE block goes first, as it is: l2b09cc keeps them for the
+* rest of the file and does the USE lines (since 2026-12-29).  Carry
+* (B = error) if it could not be written.
 mk_write            leax      tmpnm,pcr
                     lbsr      f_new
                     bcs       mw9
                     sta       <flpath
                     clrb
+mw0                 cmpb      <nproc              the blocks
+                    bhs       mw0e
+                    lbsr      pt_at
+                    lda       PR.FLAG,x
+                    bita      #PF.DEF
+                    beq       mw0n
+                    pshs      b
+                    bsr       mk_wproc
+                    bcs       mw_err
+                    puls      b
+mw0n                incb
+                    bra       mw0
+mw0e                clrb
 mw1                 cmpb      <nproc
                     bhs       mw8
                     lbsr      pt_at
@@ -1465,10 +1479,7 @@ mw_err              leas      1,s
                     rts
 
 * mk_wproc: write the text of entry X, ending it with a carriage return
-mk_wproc            lda       PR.FLAG,x
-                    bita      #PF.USE
-                    bne       mk_wuse
-                    ldd       PR.LEN,x
+mk_wproc            ldd       PR.LEN,x
                     std       <tmpc
                     ldd       PR.PG,x
                     std       <wp
@@ -1525,164 +1536,6 @@ mwp9                andcc     #^Carry
 mwp_err             leas      1,s
                     rts
 crbyte              fcb       C$CR
-
-* mk_wuse: write the text of entry X a line at a time.  A "USE <name>"
-* line goes as the TYPE lines of the DEFUSE block it names, joined by
-* backslashes, then "(* " and the line, so that every line stays one
-* line.  If there is no such block it goes as it is, and the compiler
-* says so.
-mk_wuse             ldd       PR.LEN,x
-                    std       <tmpc
-                    lbsr      us_set
-mwu1                ldd       <tmpc
-                    beq       mwu9
-                    lbsr      us_xu
-                    lbsr      ln_use
-                    lbsr      a_rline
-                    leay      ,x                  Y = where the line goes
-                    bcs       mwu2
-                    bsr       mk_types
-                    bcs       mwu2
-                    ldd       #'(*256+'*
-                    std       ,y++
-                    lda       #C$SPAC
-                    sta       ,y+
-mwu2                ldd       <tmpc               the line itself
-                    beq       mwu4
-                    lbsr      us_xu
-                    lbsr      p_char
-                    bcs       mwu4
-                    lbsr      p_next
-                    sta       ,y+
-                    ldd       <tmpc
-                    subd      #1
-                    std       <tmpc
-                    lda       -1,y
-                    cmpa      #C$CR
-                    beq       mwu5
-                    lbsr      a_rline
-                    leax      256,x
-                    pshs      x
-                    cmpy      ,s++
-                    blo       mwu2
-                    bsr       mwu_out             (too long for one line anyway)
-                    bcs       mwu8
-                    lbsr      a_rline
-                    leay      ,x
-                    bra       mwu2
-mwu4                lda       #C$CR               the text ended without one
-                    sta       ,y+
-                    clr       <tmpc
-                    clr       <tmpc+1
-mwu5                bsr       mwu_out
-                    bcc       mwu1
-mwu8                rts
-mwu9                andcc     #^Carry
-                    rts
-mwu_out             lbsr      a_rline             write rline up to Y
-                    tfr       y,d
-                    pshs      x
-                    subd      ,s++
-                    tfr       d,y
-                    lda       <flpath
-                    os9       I$Write
-                    rts
-
-* mk_types: the TYPE and PARAM lines of the DEFUSE block named by nbuf to Y,
-* each without its comment (and a backslash in front of it) and
-* followed by " \ "; Y after them.  At most TYMAX bytes go, so that the
-* line stays under l2b09run's 256.  Carry (Y as it was) if there is no
-* such block.
-TYMAX               equ       200
-mty_no              orcc      #Carry
-mty9                rts
-hd_x                ldx       <base               X = hdrp
-                    leax      hdrp,x
-                    rts
-mk_types            pshs      y
-                    lbsr      a_nbufy
-                    lbsr      pt_find
-                    tfr       y,x
-                    puls      y
-                    bcs       mty9                ..not there
-                    lda       PR.FLAG,x
-                    bita      #PF.DEF
-                    beq       mty_no              ..a procedure, not a block
-                    ldd       PR.PG,x
-                    ldu       <base
-                    std       hdrp,u
-                    ldd       PR.OFF,x
-                    std       hdrp+2,u
-mty1                bsr       hd_x                its lines, after DEFUSE, up to
-                    lbsr      ln_next             END DEFUSE
-                    bcs       mty8
-                    pshs      y
-                    lbsr      ln_enddef
-                    puls      y
-                    bcc       mty8
-                    leax      typekw,pcr          "TYPE" or "PARAM", and a space?
-                    bsr       mty_kw
-                    bcc       mty2
-                    leax      parmkw,pcr
-                    bsr       mty_kw
-                    bcs       mty1
-mty2                lda       ,x+
-                    beq       mty3
-                    bsr       ty_put
-                    bra       mty2
-mty3                lbsr      p_char              the rest of the line (U = wp),
-                    bcs       mty4                up to a comment: it would hide
-                    cmpa      #C$CR               the rest of the joined line
-                    beq       mty4
-                    lbsr      p_next
-                    cmpa      #'(
-                    bne       mty3a
-                    lbsr      p_char
-                    cmpa      #'*
-                    beq       mty4
-                    lda       #'(
-mty3a               bsr       ty_put
-                    bra       mty3
-mty4                lda       -1,y                drop the spaces and the backslash
-                    cmpa      #C$SPAC             in front of a comment
-                    beq       mty4a
-                    cmpa      #$5C
-                    bne       mty4b
-mty4a               leay      -1,y
-                    bra       mty4
-mty4b               lda       #C$SPAC
-                    bsr       ty_put
-                    lda       #$5C                backslash
-                    bsr       ty_put
-                    lda       #C$SPAC
-                    bsr       ty_put
-                    bra       mty1
-mty8                andcc     #^Carry
-                    rts
-* mty_kw: carry clear if the block's line (hdrp) starts with word X and
-* a space; U = wp after the word.  Keeps X and Y
-mty_kw              pshs      x,y
-                    lbsr      hd_x
-                    lbsr      ln_at
-                    ldy       ,s
-                    lbsr      ln_word
-                    bcs       mtk9
-                    lbsr      p_char
-                    cmpa      #C$SPAC
-                    beq       mtk8
-                    orcc      #Carry
-                    bra       mtk9
-mtk8                andcc     #^Carry
-mtk9                puls      x,y,pc
-ty_put              pshs      x                   A to Y, while there is room
-                    lbsr      a_rline
-                    leax      TYMAX,x
-                    pshs      x
-                    cmpy      ,s++
-                    puls      x
-                    bhs       typ9
-                    sta       ,y+
-typ9                rts
 
 * rt_send: send command X (ending in CR); carry if the runtime has gone
 rt_send             lbsr      a_rliny

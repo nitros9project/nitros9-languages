@@ -580,16 +580,22 @@ a block cannot USE another.
 
 A block can go before the first procedure or between procedures. A
 DEFUSE line ends the procedure before it, as a PROCEDURE line does.
+END DEFUSE ends the block. Without it, the block ends at the next
+PROCEDURE or DEFUSE line, and each USE of it is error 69 (Unmatched
+Control Structure).
 
-The block is not a procedure. Make does not send it, Run does not start
-it, and pretty print leaves it alone. A line in it may have a comment
-at the end.
+The block is not a procedure. Make sends it with the procedures, but
+it is not compiled, Run does not start it, and pretty print leaves it
+alone. A line in it may have a comment at the end.
 
 The block's name must not be a procedure's name. When you change a
 block, the next {Make} loads again every procedure that uses it.
 
-Only the editor knows DEFUSE and USE. l2b09run and stock Basic09 do
-not. (Until 2026-10-24 the block was called DEFTYPE.)
+The compiler, l2b09cc, does DEFUSE and USE as it loads a file, so a
+file with them also loads without the editor: from l2b09run in the
+shell, or from another editor. Each USE needs its block in the same
+file. Stock Basic09 does not know them. (Until 2026-10-24 the block
+was called DEFTYPE.)
 
 == USE | USE statement
 USE <name> brings the TYPE and PARAM lines of a {DEFUSE} block into a
@@ -602,13 +608,20 @@ procedure.
 Put USE on a line of its own, before the {DIM} and {PARAM} lines that
 need the types. Any case works, and it may be indented.
 
-{Make} sends the USE line as the block's {TYPE} and {PARAM} lines, joined by
-backslashes, so the program's line numbers do not change. An error in
-the types shows on the USE line. If no block has that name, the
-compiler reports an error on the line.
+{Make} sends the blocks and the procedures as you wrote them, and the
+compiler reads the USE line as the block's {TYPE} and {PARAM} lines,
+joined by backslashes, so the program's line numbers do not change.
+An error in the types shows on the USE line. If no block has that
+name, the compiler reports an error on the line.
 
 The joined text may be at most 200 characters. Put more in a second
 block, with a USE line of its own.
+
+The compiler keeps a file's blocks in 2K, all of them, used or not:
+about 13 blocks of 130 characters, or more smaller ones. A block that
+does not fit is left out, and a USE of it is error 13 (I-code
+Overflow).
+Put blocks that only some programs need in their own files.
 
 {Pretty print} keeps your USE lines and blocks as you wrote them, and
 only sets the case of their keywords (Options > Keywords in capitals).
